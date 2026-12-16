@@ -60,6 +60,21 @@ jobs:
           gradle-version: '9.9.4'
           validate-wrappers: false
 
+      - name: Configure stable APK signing
+        env:
+          VITUNE_KEYSTORE_BASE64: ${{ secrets.VITUNE_KEYSTORE_BASE64 }}
+          VITUNE_KEYSTORE_PASSWORD: ${{ secrets.VITUNE_KEYSTORE_PASSWORD }}
+          VITUNE_KEYSTORE_ALIAS: ${{ secrets.VITUNE_KEYSTORE_ALIAS }}
+        run: |
+          if [ -z "$VITUNE_KEYSTORE_BASE64" ] || [ -z "$VITUNE_KEYSTORE_PASSWORD" ] || [ -z "$VITUNE_KEYSTORE_ALIAS" ]; then
+            echo "Missing GitHub Actions secrets: VITUNE_KEYSTORE_BASE64, VITUNE_KEYSTORE_PASSWORD, VITUNE_KEYSTORE_ALIAS"
+            exit 1
+          fi
+          echo "$VITUNE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/vitune-signing.p12"
+          echo "ANDROID_NIGHTLY_KEYSTORE=$RUNNER_TEMP/vitune-signing.p12" >> "$GITHUB_ENV"
+          echo "ANDROID_NIGHTLY_KEYSTORE_PASSWORD=$VITUNE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_NIGHTLY_KEYSTORE_ALIAS=$VITUNE_KEYSTORE_ALIAS" >> "$GITHUB_ENV"
+
       - name: Build debug APKs
         run: gradle --no-daemon :app:assembleDebug
 
