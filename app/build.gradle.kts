@@ -60,6 +60,11 @@ android {
 
     buildTypes {
         debug {
+            signingConfig = if (System.getenv("ANDROID_NIGHTLY_KEYSTORE") != null) {
+                signingConfigs.getByName("ci")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-DEBUG"
             manifestPlaceholders["appName"] = "ViTune Debug"
