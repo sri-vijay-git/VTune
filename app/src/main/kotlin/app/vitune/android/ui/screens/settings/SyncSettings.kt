@@ -31,6 +31,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.exceptions.NoCredentialException
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -284,30 +285,36 @@ fun SyncSettings(
                             googleError = null
                             runCatching {
                                 val webClientId = "906554201639-gj8pc90dao4sl94n1sup2tcdga2dujgn.apps.googleusercontent.com"
+                                suspend fun signInWithGoogleButton() =
+                                    credentialManager.getCredential(
+                                        context = context,
+                                        request = GetCredentialRequest.Builder()
+                                            .addCredentialOption(
+                                                GetSignInWithGoogleOption.Builder(
+                                                    serverClientId = webClientId
+                                                ).build()
+                                            )
+                                            .build()
+                                    )
+
+                                val option = GetGoogleIdOption.Builder()
+                                    .setFilterByAuthorizedAccounts(false)
+                                    .setServerClientId(webClientId)
+                                    .setAutoSelectEnabled(false)
+                                    .build()
+                                val request = GetCredentialRequest.Builder()
+                                    .addCredentialOption(option)
+                                    .build()
                                 val result = try {
-                                    val option = GetGoogleIdOption.Builder()
-                                        .setFilterByAuthorizedAccounts(false)
-                                        .setServerClientId(webClientId)
-                                        .setAutoSelectEnabled(false)
-                                        .build()
-                                    val request = GetCredentialRequest.Builder()
-                                        .addCredentialOption(option)
-                                        .build()
-                                    credentialManager.getCredential(
-                                        context = context,
-                                        request = request
-                                    )
+                                    credentialManager.getCredential(context = context, request = request)
                                 } catch (noCredential: NoCredentialException) {
-                                    val buttonOption = GetSignInWithGoogleOption.Builder(
-                                        serverClientId = webClientId
-                                    ).build()
-                                    val buttonRequest = GetCredentialRequest.Builder()
-                                        .addCredentialOption(buttonOption)
-                                        .build()
-                                    credentialManager.getCredential(
-                                        context = context,
-                                        request = buttonRequest
-                                    )
+                                    signInWithGoogleButton()
+                                } catch (reauthFailed: GetCredentialCancellationException) {
+                                    if (reauthFailed.message?.contains("Account reauth failed", ignoreCase = true) != true) {
+                                        throw reauthFailed
+                                    }
+                                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                                    signInWithGoogleButton()
                                 }
                                 val credential = result.credential
                                 check(
