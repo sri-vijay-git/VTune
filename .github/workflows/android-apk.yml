@@ -44,11 +44,14 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;4.1.2"
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.9.4
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+          validate-wrappers: false
 
       - name: Build debug APKs
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload APK files
         uses: actions/upload-artifact@v4
