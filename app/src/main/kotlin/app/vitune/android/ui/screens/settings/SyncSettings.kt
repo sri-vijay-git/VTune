@@ -1,5 +1,13 @@
 package app.vitune.android.ui.screens.settings
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -79,6 +87,29 @@ fun SyncSettings(
     var googleIdToken by remember { mutableStateOf<String?>(null) }
     var googleLoading by remember { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
+    var youtubeLoading by remember { mutableStateOf(false) }
+    var youtubeStatus by remember { mutableStateOf<String?>(null) }
+
+    val youtubeAuthorizationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            runCatching {
+                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
+            }.onSuccess { authorization ->
+                youtubeStatus = if (authorization.accessToken.isNullOrBlank()) {
+                    "Google did not return a YouTube access token."
+                } else {
+                    "YouTube permission granted. Playlist loading is the next step."
+                }
+            }.onFailure { error ->
+                youtubeStatus = error.localizedMessage ?: "YouTube permission failed."
+            }
+        } else {
+            youtubeStatus = "YouTube permission was cancelled."
+        }
+        youtubeLoading = false
+    }
 
     var linkingPiped by remember { mutableStateOf(false) }
     if (linkingPiped) DefaultDialog(
@@ -346,9 +377,50 @@ fun SyncSettings(
             )
             SettingsDescription(
                 text = if (googleEmail == null)
-                    "Google sign-in verifies your account. YouTube Music playlist access will require a separate permission."
+                    "Google sign-in verifies your account. Connect first, then grant separate YouTube playlist permission."
                 else
-                    "Signed in for this app session. Playlist synchronization is not enabled yet."
+                    "Signed in for this app session. YouTube access is requested only when you choose to load playlists."
+            )
+            SettingsEntry(
+                title = "Authorize YouTube playlists",
+                text = youtubeStatus ?: "Request read-only access to your YouTube playlists.",
+                isEnabled = googleEmail != null && !youtubeLoading,
+                onClick = {
+                    youtubeLoading = true
+                    youtubeStatus = "Requesting YouTube permission..."
+                    val request = AuthorizationRequest.builder()
+                        .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/youtube.readonly")))
+                        .build()
+                    Identity.getAuthorizationClient(context)
+                        .authorize(request)
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent != null) {
+                                    youtubeAuthorizationLauncher.launch(
+                                        IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                                    )
+                                } else {
+                                    youtubeLoading = false
+                                    youtubeStatus = "Google did not provide a permission screen."
+                                }
+                            } else {
+                                youtubeStatus = if (authorization.accessToken.isNullOrBlank()) {
+                                    "Google did not return a YouTube access token."
+                                } else {
+                                    "YouTube permission already granted. Playlist loading comes next."
+                                }
+                                youtubeLoading = false
+                            }
+                        }
+                        .addOnFailureListener { error ->
+                            youtubeLoading = false
+                            youtubeStatus = error.localizedMessage ?: "YouTube authorization failed."
+                        }
+                },
+                trailingContent = if (youtubeLoading) {
+                    { CircularProgressIndicator() }
+                } else null
             )
         }
 
