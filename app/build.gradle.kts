@@ -215,6 +215,7 @@ dependencies {
     implementation(libs.credentials)
     //noinspection LoginCredentials
     implementation(libs.credentials.play)
+    implementation(libs.googleid)
 
     implementation(libs.kotlin.coroutines)
     implementation(libs.kotlin.immutable)
