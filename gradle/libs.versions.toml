@@ -12,6 +12,7 @@ ktor = "3.6.2"
 detekt = "2.0.0-alpha.8"
 workmanager = "2.12.0"
 credentials = "1.6.0"
+googleid = "1.1.1"
 coil = "3.7.0"
 
 [plugins]
@@ -63,6 +64,7 @@ workmanager_ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "wo
 credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 #noinspection LoginCredentials
 credentials_play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 
 ktor_http = { module = "io.ktor:ktor-http", version.ref = "ktor" }
 
