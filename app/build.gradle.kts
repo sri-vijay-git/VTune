@@ -52,6 +52,7 @@ android {
     signingConfigs {
         create("ci") {
             storeFile = System.getenv("ANDROID_NIGHTLY_KEYSTORE")?.let { file(it) }
+            storeType = "pkcs12"
             storePassword = System.getenv("ANDROID_NIGHTLY_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("ANDROID_NIGHTLY_KEYSTORE_ALIAS")
             keyPassword = System.getenv("ANDROID_NIGHTLY_KEYSTORE_PASSWORD")
