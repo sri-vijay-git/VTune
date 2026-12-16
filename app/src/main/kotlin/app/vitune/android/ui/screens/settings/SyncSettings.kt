@@ -27,6 +27,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.ClearCredentialStateRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import app.vitune.android.Database
 import app.vitune.android.LocalCredentialManager
 import app.vitune.android.R
@@ -66,6 +71,11 @@ fun SyncSettings(
     val context = LocalContext.current
 
     val pipedSessions by Database.pipedSessions().collectAsState(initial = listOf())
+
+    var googleEmail by rememberSaveable { mutableStateOf<String?>(null) }
+    var googleIdToken by remember { mutableStateOf<String?>(null) }
+    var googleLoading by remember { mutableStateOf(false) }
+    var googleError by remember { mutableStateOf<String?>(null) }
 
     var linkingPiped by remember { mutableStateOf(false) }
     if (linkingPiped) DefaultDialog(
@@ -259,6 +269,65 @@ fun SyncSettings(
 
     SettingsCategoryScreen(title = stringResource(R.string.sync)) {
         SettingsDescription(text = stringResource(R.string.sync_description))
+
+        SettingsGroup(title = "Google account") {
+            SettingsEntry(
+                title = if (googleEmail == null) "Connect Google account" else "Google account connected",
+                text = googleError ?: googleEmail ?: "Sign in to connect your Google account",
+                isEnabled = !googleLoading,
+                onClick = {
+                    if (googleEmail == null) {
+                        coroutineScope.launch {
+                            googleLoading = true
+                            googleError = null
+                            runCatching {
+                                val option = GetGoogleIdOption.Builder()
+                                    .setFilterByAuthorizedAccounts(false)
+                                    .setServerClientId("906554201639-gj8pc90dao4sl94n1sup2tcdga2dujgn.apps.googleusercontent.com")
+                                    .setAutoSelectEnabled(false)
+                                    .build()
+                                val request = GetCredentialRequest.Builder()
+                                    .addCredentialOption(option)
+                                    .build()
+                                val result = credentialManager.getCredential(
+                                    context = context,
+                                    request = request
+                                )
+                                val credential = result.credential
+                                check(
+                                    credential is CustomCredential &&
+                                        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                                ) { "Google did not return a supported sign-in credential." }
+                                val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                                googleEmail = googleCredential.id
+                                googleIdToken = googleCredential.idToken
+                            }.onFailure {
+                                googleError = it.localizedMessage ?: "Google sign-in failed. Please try again."
+                            }
+                            googleLoading = false
+                        }
+                    } else {
+                        coroutineScope.launch {
+                            runCatching {
+                                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                            }
+                            googleEmail = null
+                            googleIdToken = null
+                            googleError = null
+                        }
+                    }
+                },
+                trailingContent = if (googleLoading) {
+                    { CircularProgressIndicator() }
+                } else null
+            )
+            SettingsDescription(
+                text = if (googleEmail == null)
+                    "Google sign-in verifies your account. YouTube Music playlist access will require a separate permission."
+                else
+                    "Signed in for this app session. Playlist synchronization is not enabled yet."
+            )
+        }
 
         SettingsGroup(title = stringResource(R.string.piped)) {
             SettingsEntry(
