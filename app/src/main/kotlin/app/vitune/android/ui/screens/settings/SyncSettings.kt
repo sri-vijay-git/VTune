@@ -7,6 +7,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +94,48 @@ fun SyncSettings(
     var googleError by remember { mutableStateOf<String?>(null) }
     var youtubeLoading by remember { mutableStateOf(false) }
     var youtubeStatus by remember { mutableStateOf<String?>(null) }
+    var youtubePlaylists by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    suspend fun fetchYouTubePlaylists(accessToken: String) {
+        youtubeLoading = true
+        youtubeStatus = "Loading your YouTube playlists..."
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val connection = URL("https://youtube.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50")
+                    .openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "GET"
+                    connection.setRequestProperty("Authorization", "Bearer $accessToken")
+                    connection.setRequestProperty("Accept", "application/json")
+                    val responseCode = connection.responseCode
+                    val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+                    val responseBody = responseStream.bufferedReader().use { it.readText() }
+                    check(responseCode in 200..299) { "YouTube API error $responseCode: $responseBody" }
+                    val items = JSONObject(responseBody).optJSONArray("items")
+                    buildList {
+                        if (items != null) {
+                            for (index in 0 until items.length()) {
+                                val item = items.getJSONObject(index)
+                                val snippet = item.optJSONObject("snippet")
+                                val details = item.optJSONObject("contentDetails")
+                                val title = snippet?.optString("title")?.takeIf { it.isNotBlank() } ?: "Untitled playlist"
+                                val count = details?.optInt("itemCount", 0) ?: 0
+                                add("$title — $count videos")
+                            }
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }.onSuccess { playlists ->
+            youtubePlaylists = playlists
+            youtubeStatus = if (playlists.isEmpty()) "No YouTube playlists found." else "Loaded ${playlists.size} playlists."
+        }.onFailure { error ->
+            youtubeStatus = error.localizedMessage ?: "Could not load YouTube playlists."
+        }
+        youtubeLoading = false
+    }
 
     val youtubeAuthorizationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -97,10 +144,12 @@ fun SyncSettings(
             runCatching {
                 Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
             }.onSuccess { authorization ->
-                youtubeStatus = if (authorization.accessToken.isNullOrBlank()) {
-                    "Google did not return a YouTube access token."
+                val accessToken = authorization.accessToken
+                if (accessToken.isNullOrBlank()) {
+                    youtubeStatus = "Google did not return a YouTube access token."
+                    youtubeLoading = false
                 } else {
-                    "YouTube permission granted. Playlist loading is the next step."
+                    coroutineScope.launch { fetchYouTubePlaylists(accessToken) }
                 }
             }.onFailure { error ->
                 youtubeStatus = error.localizedMessage ?: "YouTube permission failed."
@@ -405,12 +454,13 @@ fun SyncSettings(
                                     youtubeStatus = "Google did not provide a permission screen."
                                 }
                             } else {
-                                youtubeStatus = if (authorization.accessToken.isNullOrBlank()) {
-                                    "Google did not return a YouTube access token."
+                                val accessToken = authorization.accessToken
+                                if (accessToken.isNullOrBlank()) {
+                                    youtubeStatus = "Google did not return a YouTube access token."
+                                    youtubeLoading = false
                                 } else {
-                                    "YouTube permission already granted. Playlist loading comes next."
+                                    coroutineScope.launch { fetchYouTubePlaylists(accessToken) }
                                 }
-                                youtubeLoading = false
                             }
                         }
                         .addOnFailureListener { error ->
@@ -422,6 +472,9 @@ fun SyncSettings(
                     { CircularProgressIndicator() }
                 } else null
             )
+            youtubePlaylists.forEach { playlist ->
+                SettingsDescription(text = playlist)
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.piped)) {
