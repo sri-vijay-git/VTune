@@ -30,7 +30,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import app.vitune.android.Database
 import app.vitune.android.LocalCredentialManager
@@ -281,18 +283,32 @@ fun SyncSettings(
                             googleLoading = true
                             googleError = null
                             runCatching {
-                                val option = GetGoogleIdOption.Builder()
-                                    .setFilterByAuthorizedAccounts(false)
-                                    .setServerClientId("906554201639-gj8pc90dao4sl94n1sup2tcdga2dujgn.apps.googleusercontent.com")
-                                    .setAutoSelectEnabled(false)
-                                    .build()
-                                val request = GetCredentialRequest.Builder()
-                                    .addCredentialOption(option)
-                                    .build()
-                                val result = credentialManager.getCredential(
-                                    context = context,
-                                    request = request
-                                )
+                                val webClientId = "906554201639-gj8pc90dao4sl94n1sup2tcdga2dujgn.apps.googleusercontent.com"
+                                val result = try {
+                                    val option = GetGoogleIdOption.Builder()
+                                        .setFilterByAuthorizedAccounts(false)
+                                        .setServerClientId(webClientId)
+                                        .setAutoSelectEnabled(false)
+                                        .build()
+                                    val request = GetCredentialRequest.Builder()
+                                        .addCredentialOption(option)
+                                        .build()
+                                    credentialManager.getCredential(
+                                        context = context,
+                                        request = request
+                                    )
+                                } catch (noCredential: NoCredentialException) {
+                                    val buttonOption = GetSignInWithGoogleOption.Builder(
+                                        serverClientId = webClientId
+                                    ).build()
+                                    val buttonRequest = GetCredentialRequest.Builder()
+                                        .addCredentialOption(buttonOption)
+                                        .build()
+                                    credentialManager.getCredential(
+                                        context = context,
+                                        request = buttonRequest
+                                    )
+                                }
                                 val credential = result.credential
                                 check(
                                     credential is CustomCredential &&
