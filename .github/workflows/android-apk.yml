@@ -34,6 +34,16 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - name: Set up Python 3.14 for Chaquopy
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Verify build Python
+        run: |
+          python3.14 --version
+          python --version
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
